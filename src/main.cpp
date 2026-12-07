@@ -47,18 +47,41 @@ int main(int argc, char **argv) {
   int client_addr_len = sizeof(client_addr);
   std::cout << "Waiting for a client to connect...\n";
 
-  // You can use print statements as follows for debugging, they'll be visible when running tests.
-  std::cout << "Logs from your program will appear here!\n";
+  int client_fd = accept(server_fd, (struct sockaddr*)&client_addr, (socklen_t*)&client_addr_len);
+  if (client_fd < 0){
+      std::cerr << "accept failed\n";
+      return 1;
+  }
+  std::cout << "Client connected\n";
 
-  // Uncomment the code below to pass the first stage
+  char buffer[1024];
+  const std::string pong = "+PONG\r\n";
+
+  while (true) {
+      ssize_t bytes = recv(client_fd, buffer, sizeof(buffer), 0);
+      if (bytes < 0) {
+          std::cerr << "recv failed\n";
+          break;
+      }
+      if (bytes == 0) {
+          std::cout << "Client disconnected\n";
+          break;
+      }
+
+      send(client_fd, pong.c_str(), pong.size(), 0);
+  }
+
+  //// You can use print statements as follows for debugging, they'll be visible when running tests.
+  //std::cout << "Logs from your program will appear here!\n";
+
+  //// Uncomment the code below to pass the first stage
+  // 
+  // accept(server_fd, (struct sockaddr *) &client_addr, (socklen_t *) &client_addr_len);
    
-   accept(server_fd, (struct sockaddr *) &client_addr, (socklen_t *) &client_addr_len);
-   std::cout << "Client connected\n";
 
-   accept(server_fd, (struct sockaddr*)&client_addr, (socklen_t*)&client_addr_len);
-   std::cout << "+PONG\r\n";
    
    close(server_fd);
+   close(client_fd);
 
   return 0;
 }
