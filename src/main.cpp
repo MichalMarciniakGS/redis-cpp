@@ -7,6 +7,33 @@
 #include <sys/socket.h>
 #include <arpa/inet.h>
 #include <netdb.h>
+#include <thread>
+
+void handleClient(int client_fd, sockaddr_in client_addr) {
+    char buffer[1024];
+    const std::string pong = "+PONG\r\n";
+
+    while (true) {
+        ssize_t bytes = recv(client_fd, buffer, sizeof(buffer), 0);
+        if (bytes < 0) {
+            std::cerr << "recv failed\n";
+            break;
+        }
+        if (bytes == 0) {
+            std::cout << "Client disconnected\n";
+            break;
+        }
+
+        send(client_fd, pong.c_str(), pong.size(), 0);
+    }
+
+    std::cout << "Client connected from IP: "
+        << inet_ntoa(client_addr.sin_addr)
+        << ", Port: " << ntohs(client_addr.sin_port)
+        << "\n";
+
+    close(client_fd);
+}
 
 int main(int argc, char **argv) {
   // Flush after every std::cout / std::cerr
@@ -47,41 +74,32 @@ int main(int argc, char **argv) {
   int client_addr_len = sizeof(client_addr);
   std::cout << "Waiting for a client to connect...\n";
 
-  int client_fd = accept(server_fd, (struct sockaddr*)&client_addr, (socklen_t*)&client_addr_len);
-  if (client_fd < 0){
-      std::cerr << "accept failed\n";
-      return 1;
-  }
-  std::cout << "Client connected\n";
-
-  char buffer[1024];
-  const std::string pong = "+PONG\r\n";
-
   while (true) {
-      ssize_t bytes = recv(client_fd, buffer, sizeof(buffer), 0);
-      if (bytes < 0) {
-          std::cerr << "recv failed\n";
-          break;
+      int client_fd = accept(server_fd, (struct sockaddr*)&client_addr, (socklen_t*)&client_addr_len);
+      if (client_fd < 0) {
+          std::cerr << "accept failed\n";
+          return 1;
       }
-      if (bytes == 0) {
-          std::cout << "Client disconnected\n";
-          break;
-      }
+      std::cout << "Client connected\n";
 
-      send(client_fd, pong.c_str(), pong.size(), 0);
+
+
+
+      std::jthread jt{ handleClient, client_fd, client_addr };
+      jt.detach();
+      //// You can use print statements as follows for debugging, they'll be visible when running tests.
+      //std::cout << "Logs from your program will appear here!\n";
+
+      //// Uncomment the code below to pass the first stage
+      // 
+      // accept(server_fd, (struct sockaddr *) &client_addr, (socklen_t *) &client_addr_len);
+
+
+
   }
+  close(server_fd);
 
-  //// You can use print statements as follows for debugging, they'll be visible when running tests.
-  //std::cout << "Logs from your program will appear here!\n";
-
-  //// Uncomment the code below to pass the first stage
-  // 
-  // accept(server_fd, (struct sockaddr *) &client_addr, (socklen_t *) &client_addr_len);
-   
-
-   
-   close(server_fd);
-   close(client_fd);
 
   return 0;
+
 }
