@@ -1,6 +1,11 @@
 #include <iostream>
 #include <cstdlib>
 #include <string>
+#include <ranges>
+#include <string_view>
+#include <iostream>
+#include <vector>
+#include <algorithm>
 #include <cstring>
 #include <unistd.h>
 #include <sys/types.h>
@@ -8,6 +13,33 @@
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <thread>
+
+std::string parse_command(const std::string& requestToParse) {
+    //std::getline(std::cin, requestToParse, "r/n/");
+    std::string pong = "+PONG\r\n";
+    std::string delimiter{"\r\n"};
+
+    std::vector<std::string> allParts;
+    for (auto part : requestToParse | std::views::split(delimiter)) {
+        allParts.emplace_back(part.begin(), part.end());
+    }
+
+    if (allParts.size() < 3) {
+        return pong;
+    }
+
+    std::string cmd = allParts[2];
+    std::ranges::transform(cmd, cmd.begin(), [](unsigned char c) {return std::toupper(c);});
+
+    if (cmd == "ECHO" && allParts.size() >= 5) {
+        std::string msg = allParts[4];
+        return "$" + std::to_string(msg.size()) + delimiter + msg + delimiter;
+    }
+
+    return pong;
+
+    
+}
 
 void handleClient(int client_fd, sockaddr_in client_addr) {
     char buffer[1024];
@@ -24,7 +56,10 @@ void handleClient(int client_fd, sockaddr_in client_addr) {
             break;
         }
 
-        send(client_fd, pong.c_str(), pong.size(), 0);
+        std::string requestToParse(buffer, bytes);
+        auto resultStr = parse_command(requestToParse);
+        send(client_fd, resultStr.c_str(), resultStr.size(), 0);
+        //send(client_fd, pong.c_str(), pong.size(), 0);
     }
 
     std::cout << "Client connected from IP: "
