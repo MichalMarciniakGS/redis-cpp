@@ -13,9 +13,11 @@
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <thread>
+#include <unordered_map>
+
+std::unordered_map<std::string,std::string> allKeys;
 
 std::string parse_command(const std::string& requestToParse) {
-    //std::getline(std::cin, requestToParse, "r/n/");
     std::string pong = "+PONG\r\n";
     std::string delimiter{"\r\n"};
 
@@ -34,6 +36,24 @@ std::string parse_command(const std::string& requestToParse) {
     if (cmd == "ECHO" && allParts.size() >= 5) {
         std::string msg = allParts[4];
         return "$" + std::to_string(msg.size()) + delimiter + msg + delimiter;
+    }
+
+    if (cmd == "SET" && allParts.size() >= 5) {
+        std::string key = allParts[4];
+        std::string val = allParts[6];
+        allKeys.emplace(key,val);
+        return "+OK\r\n";
+    }
+
+    if (cmd == "GET" && allParts.size() >= 5) {
+        std::string key = allParts[4];
+        if (allKeys.count(key)) {
+            auto val = allKeys.at(key);
+            return "$" + std::to_string(val.size()) + delimiter + val + delimiter;
+        }
+        else {
+            return "$-1\r\n";
+        }
     }
 
     return pong;
