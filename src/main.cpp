@@ -14,8 +14,11 @@
 #include <netdb.h>
 #include <thread>
 #include <unordered_map>
+#include <chrono>
 
-std::unordered_map<std::string,std::string> allKeys;
+using TimePoint = std::chrono::system_clock::time_point;
+
+std::unordered_map<std::string,std::pair<std::string,TimePoint>> allKeys;
 
 std::string parse_command(const std::string& requestToParse) {
     std::string pong = "+PONG\r\n";
@@ -41,19 +44,28 @@ std::string parse_command(const std::string& requestToParse) {
     if (cmd == "SET" && allParts.size() >= 5) {
         std::string key = allParts[4];
         std::string val = allParts[6];
-        allKeys.emplace(key,val);
+        TimePoint tmStmp = TimePoint::max();
+        if (allParts.size() >= 10) {
+            auto flag = allParts[8];
+            std::ranges::transform(flag, flag.begin(), [](unsigned char c) {return std::toupper(c);});
+            if (flag == "PX") {
+                tmStmp = std::chrono::system_clock::now() + std::chrono::milliseconds(std::stoi(allParts[10]));
+            }
+        }
+        allKeys.insert({ key,{ val,tmStmp } });
         return "+OK\r\n";
     }
 
     if (cmd == "GET" && allParts.size() >= 5) {
         std::string key = allParts[4];
+        auto now = std::chrono::system_clock::now();
         if (allKeys.count(key)) {
             auto val = allKeys.at(key);
-            return "$" + std::to_string(val.size()) + delimiter + val + delimiter;
+            if (now <= val.second) {
+                return "$" + std::to_string(val.first.size()) + delimiter + val.first + delimiter;
+            }
         }
-        else {
             return "$-1\r\n";
-        }
     }
 
     return pong;
@@ -79,7 +91,6 @@ void handleClient(int client_fd, sockaddr_in client_addr) {
         std::string requestToParse(buffer, bytes);
         auto resultStr = parse_command(requestToParse);
         send(client_fd, resultStr.c_str(), resultStr.size(), 0);
-        //send(client_fd, pong.c_str(), pong.size(), 0);
     }
 
     std::cout << "Client connected from IP: "
