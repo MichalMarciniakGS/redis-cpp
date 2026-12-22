@@ -15,10 +15,37 @@
 #include <thread>
 #include <unordered_map>
 #include <chrono>
+#include <source_location>
 
 using TimePoint = std::chrono::system_clock::time_point;
 
 std::unordered_map<std::string,std::pair<std::string,TimePoint>> allKeys;
+
+template <typename T>
+constexpr std::string_view raw_name() {
+    return std::source_location::current().function_name();
+}
+
+template <typename T>
+constexpr std::string_view type_name() {
+    using CleanT = std::remove_cvref_t<T>;
+
+    if constexpr (std::is_same_v<CleanT, std::string>) {
+        return "string";
+    }
+
+    else if constexpr (std::is_same_v<CleanT, std::string_view>) {
+        return "string_view";
+    }
+    else {
+        constexpr std::string_view sample = raw_name<void>();
+        constexpr std::size_t prefix_len = sample.find("void");
+        constexpr std::size_t suffix_len = sample.size() - prefix_len - 4;
+
+        constexpr std::string_view name = raw_name<T>();
+        return name.substr(prefix_len, name.size() - prefix_len - suffix_len);
+    }
+}
 
 std::string parse_command(const std::string& requestToParse) {
     std::string pong = "+PONG\r\n";
@@ -66,6 +93,16 @@ std::string parse_command(const std::string& requestToParse) {
             }
         }
             return "$-1\r\n";
+    }
+
+    if (cmd == "TYPE" && allParts.size() >= 5) {
+        auto key = allParts[4];
+        if (allKeys.count(key)) {
+            auto val = allKeys.at(key);
+            std::string typeName(type_name<decltype(val.first)>());
+            return "+" + typeName + delimiter;
+        }
+        return "+none\r\n";
     }
 
     return pong;
