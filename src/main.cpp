@@ -19,7 +19,24 @@
 
 using TimePoint = std::chrono::system_clock::time_point;
 
+struct streamId {
+    uint64_t mainId = 0;
+    uint64_t suffixId = 0;
+};
+
+struct streamVal {
+    std::string valName;
+    std::string val;
+};
+
+struct streamEntry {
+    //streamId strId;
+    std::string strId;
+    std::vector<streamVal> strPairs;
+};
+
 std::unordered_map<std::string,std::pair<std::string,TimePoint>> allKeys;
+std::unordered_map<std::string, std::vector<streamEntry>> allStreams;
 
 template <typename T>
 constexpr std::string_view raw_name() {
@@ -36,6 +53,9 @@ constexpr std::string_view type_name() {
 
     else if constexpr (std::is_same_v<CleanT, std::string_view>) {
         return "string_view";
+    }
+    else if constexpr (std::is_same_v<CleanT, std::unordered_map<std::string, std::vector<streamEntry>>>) {
+        return "stream";
     }
     else {
         constexpr std::string_view sample = raw_name<void>();
@@ -102,7 +122,23 @@ std::string parse_command(const std::string& requestToParse) {
             std::string typeName(type_name<decltype(val.first)>());
             return "+" + typeName + delimiter;
         }
+        else if (allStreams.count(key)) {
+            std::string typeName(type_name<decltype(allStreams)>());
+            return "+" + typeName + delimiter;
+        }
         return "+none\r\n";
+    }
+
+    if (cmd == "XADD" && allParts.size() >= 5) {
+        auto strKey = allParts[4];
+        //streamId streamId = {};
+        std::string strId = allParts[6];
+        streamVal strVal = {allParts[8],allParts[10]};
+        std::vector<streamVal> strVec;
+        strVec.emplace_back(strVal);
+        allStreams[strKey].push_back({strId,strVec});
+
+        return "$" + std::to_string(strId.size()) + delimiter + strId + delimiter;
     }
 
     return pong;
